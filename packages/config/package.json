@@ -1,0 +1,13 @@
+{
+  "name": "@4diac/config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Configurações padronizadas de TypeScript, ESLint e Prettier para o monorepo 4diac Web IDE.",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.nextjs.json": "./tsconfig.nextjs.json",
+    "./tsconfig.node.json": "./tsconfig.node.json",
+    "./eslint.base.mjs": "./eslint.base.mjs",
+    "./prettier.config.mjs": "./prettier.config.mjs"
+  }
+}

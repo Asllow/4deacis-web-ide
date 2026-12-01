@@ -1,0 +1,177 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+    --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+    --my-height: calc(var(--spacing) * 13.1);
+    color-scheme: light dark;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+html.light {
+    color-scheme: light;
+}
+
+html.dark {
+    color-scheme: dark;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars for engineering panels */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(163, 163, 163, 0.35);
+    border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(115, 115, 115, 0.55);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+    background: rgba(82, 82, 91, 0.45);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+    background: rgba(113, 113, 122, 0.65);
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+    stroke-width: 2.6 !important;
+}
+
+.wire-drag-handle {
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.wire-drag-handle:active {
+    cursor: grabbing;
+}
+
+.monaco-editor .slider {
+    border-radius: 9999px !important;
+    background: rgba(163, 163, 163, 0.4) !important;
+}
+
+.monaco-editor .slider:hover {
+    background: rgba(163, 163, 163, 0.6) !important;
+}
+
+.monaco-editor .slider.active {
+    background: rgba(163, 163, 163, 0.8) !important;
+}
+
+.dark .monaco-editor .slider {
+    background: rgba(82, 82, 91, 0.4) !important;
+}
+
+.dark .monaco-editor .slider:hover {
+    background: rgba(82, 82, 91, 0.6) !important;
+}
+
+.dark .monaco-editor .slider.active {
+    background: rgba(82, 82, 91, 0.8) !important;
+}
+
+/* Range slider consistente com a paleta ISA-101 + fallback @supports not */
+.scada-range {
+    accent-color: #2563eb;
+}
+
+.dark .scada-range {
+    accent-color: #60a5fa;
+}
+
+@supports not (accent-color: #2563eb) {
+    input[type="range"].scada-range {
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+    }
+
+    input[type="range"].scada-range::-webkit-slider-runnable-track {
+        width: 100%;
+        height: 6px;
+        border-radius: 9999px;
+        background: linear-gradient(
+            to right,
+            #2563eb var(--range-progress, 0%),
+            #d4d4d8 var(--range-progress, 0%)
+        );
+    }
+
+    .dark input[type="range"].scada-range::-webkit-slider-runnable-track {
+        background: linear-gradient(
+            to right,
+            #60a5fa var(--range-progress, 0%),
+            #3f3f46 var(--range-progress, 0%)
+        );
+    }
+
+    input[type="range"].scada-range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 16px;
+        width: 16px;
+        border-radius: 9999px;
+        background: #2563eb;
+        cursor: pointer;
+        margin-top: -5px;
+    }
+
+    .dark input[type="range"].scada-range::-webkit-slider-thumb {
+        background: #60a5fa;
+    }
+
+    input[type="range"].scada-range::-moz-range-track {
+        width: 100%;
+        height: 6px;
+        background: #d4d4d8;
+        border-radius: 9999px;
+    }
+
+    .dark input[type="range"].scada-range::-moz-range-track {
+        background: #3f3f46;
+    }
+
+    input[type="range"].scada-range::-moz-range-thumb {
+        height: 16px;
+        width: 16px;
+        border: 0;
+        border-radius: 9999px;
+        background: #2563eb;
+        cursor: pointer;
+    }
+
+    .dark input[type="range"].scada-range::-moz-range-thumb {
+        background: #60a5fa;
+    }
+
+    input[type="range"].scada-range::-moz-range-progress {
+        background-color: #2563eb;
+        height: 6px;
+        border-radius: 9999px;
+    }
+
+    .dark input[type="range"].scada-range::-moz-range-progress {
+        background-color: #60a5fa;
+    }
+}

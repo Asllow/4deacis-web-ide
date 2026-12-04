@@ -86,10 +86,10 @@ export default function MeshEditorPage() {
             <main className="flex h-screen w-full bg-neutral-100 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 overflow-hidden font-sans transition-colors duration-150">
                 <SystemModelSidebar selectedIp={targetIp} onSelectIp={setTargetIp} />
 
-                <section className="flex-1 bg-neutral-100 dark:bg-neutral-950 flex flex-col relative transition-colors duration-150">
+                <section className="flex-1 min-w-0 bg-neutral-100 dark:bg-neutral-950 flex flex-col relative transition-colors duration-150">
                     <DeployHeader projectId={projectId} initialProjectName={projectName} />
 
-                    <div className="flex-1 w-full h-full relative">
+                    <div className="flex-1 min-h-0 w-full relative">
                         <FlowCanvas
                             initialNodes={initialFlow.nodes}
                             initialEdges={initialFlow.edges}

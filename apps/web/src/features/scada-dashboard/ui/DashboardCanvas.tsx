@@ -480,20 +480,20 @@ export function DashboardCanvas({
     return (
         <main className="flex flex-col h-screen w-full bg-[#f4f5f7] dark:bg-[#0b0c0e] text-neutral-900 dark:text-neutral-100 font-sans transition-colors duration-150 overflow-hidden">
             <header className="h-14 border-b border-neutral-200/90 dark:border-neutral-800/90 px-5 flex items-center justify-between bg-white dark:bg-[#111317] shrink-0 gap-4">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                     <button
                         type="button"
                         onClick={() => router.push("/")}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] hover:bg-neutral-200/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200 transition-colors duration-150 whitespace-nowrap"
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] hover:bg-neutral-200/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200 transition-colors duration-150 whitespace-nowrap shrink-0"
                     >
                         <Home size={13} />
                         Página Inicial
                     </button>
 
-                    <div className="h-4 w-px bg-neutral-200 dark:bg-neutral-800" />
+                    <div className="h-4 w-px bg-neutral-200 dark:bg-neutral-800 shrink-0" />
 
-                    <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 shrink-0">
                             Painel:
                         </span>
                         <input
@@ -501,12 +501,12 @@ export function DashboardCanvas({
                             value={dashboardName}
                             onChange={(e) => setDashboardName(e.target.value)}
                             placeholder="Identificador do painel..."
-                            className="px-3 py-1.5 text-xs font-mono font-semibold rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:border-neutral-500 w-56 transition-colors"
+                            className="px-3 py-1.5 text-xs font-mono font-semibold rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:border-neutral-500 min-w-28 flex-1 max-w-56 transition-colors"
                         />
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 shrink-0">
                     <ThemeToggle />
 
                     <div className="flex items-center gap-1.5 border-x border-neutral-200 dark:border-neutral-800 px-2.5">

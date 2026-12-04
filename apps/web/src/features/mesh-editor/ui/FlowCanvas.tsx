@@ -212,7 +212,10 @@ export function FlowCanvas({
                     elevateNodesOnSelect={true}
                     snapToGrid={true}
                     snapGrid={[8, 8]}
+                    minZoom={0.1}
+                    maxZoom={2.5}
                     fitView
+                    fitViewOptions={{ padding: 0.15 }}
                 >
                     <Background gap={8} size={1} />
                     <Panel position="top-left" className="flex items-center gap-1.5">

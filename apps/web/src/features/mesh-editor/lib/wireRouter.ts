@@ -18,10 +18,10 @@ const OVERLAP_PENALTY = 12000;
 const OVERLAP_PER_PX = 20;
 const OBSTACLE_FALLBACK_PENALTY = 250000;
 const CLEARANCE_PENALTY = 1800;
-const ASTAR_HEURISTIC_WEIGHT = 1.65;
-const FULL_MAX_ASTAR_EXPANSIONS = 320;
+const ASTAR_HEURISTIC_WEIGHT = 2.2;
+const FULL_MAX_ASTAR_EXPANSIONS = 2600;
 const FAST_MAX_ASTAR_EXPANSIONS = 160;
-const FULL_MAX_GRID_LINES = 26;
+const FULL_MAX_GRID_LINES = 36;
 const FAST_MAX_GRID_LINES = 20;
 
 const MAX_STATE_BUFFER = FULL_MAX_GRID_LINES * FULL_MAX_GRID_LINES * 3;
@@ -530,7 +530,35 @@ function buildFallbackDetour(
         [sourceStub, { x: sourceStub.x, y: minY }, { x: targetStub.x, y: minY }, targetStub],
         [sourceStub, { x: sourceStub.x, y: maxY }, { x: targetStub.x, y: maxY }, targetStub],
         [sourceStub, { x: minX, y: sourceStub.y }, { x: minX, y: targetStub.y }, targetStub],
-        [sourceStub, { x: maxX, y: sourceStub.y }, { x: maxX, y: targetStub.y }, targetStub]
+        [sourceStub, { x: maxX, y: sourceStub.y }, { x: maxX, y: targetStub.y }, targetStub],
+        [
+            sourceStub,
+            { x: minX, y: sourceStub.y },
+            { x: minX, y: minY },
+            { x: targetStub.x, y: minY },
+            targetStub,
+        ],
+        [
+            sourceStub,
+            { x: minX, y: sourceStub.y },
+            { x: minX, y: maxY },
+            { x: targetStub.x, y: maxY },
+            targetStub,
+        ],
+        [
+            sourceStub,
+            { x: maxX, y: sourceStub.y },
+            { x: maxX, y: minY },
+            { x: targetStub.x, y: minY },
+            targetStub,
+        ],
+        [
+            sourceStub,
+            { x: maxX, y: sourceStub.y },
+            { x: maxX, y: maxY },
+            { x: targetStub.x, y: maxY },
+            targetStub,
+        ]
     );
 
     const preferHoriz = sourceSide === "left" || sourceSide === "right";
@@ -942,7 +970,7 @@ function routeAutoOrthogonalAStar(
             obs.y <= searchBox.maxY + 120
     );
 
-    const flatObstacles = buildFlatObstacles(relevantObstacles);
+    const allFlatObstacles = buildFlatObstacles(obstacles);
     const { occH, occV } = buildFlatOccupied(
         occupied,
         sourceKey,
@@ -957,8 +985,8 @@ function routeAutoOrthogonalAStar(
         input,
         sourceStub,
         targetStub,
-        relevantObstacles,
-        flatObstacles,
+        obstacles,
+        allFlatObstacles,
         occH,
         occV,
         mode
@@ -986,23 +1014,35 @@ function routeAutoOrthogonalAStar(
         { value: targetStub.y - LANE_SPACING, priority: 3 },
     ];
 
+    const corridorMinX = Math.min(sourceStub.x, targetStub.x) - 48;
+    const corridorMaxX = Math.max(sourceStub.x, targetStub.x) + 48;
+    const corridorMinY = Math.min(sourceStub.y, targetStub.y) - 48;
+    const corridorMaxY = Math.max(sourceStub.y, targetStub.y) + 48;
+
     for (const obs of relevantObstacles) {
         const left = obs.x - OBSTACLE_MARGIN;
         const right = obs.x + obs.width + OBSTACLE_MARGIN;
         const top = obs.y - OBSTACLE_MARGIN;
         const bottom = obs.y + obs.height + OBSTACLE_MARGIN;
+        const inCorridor =
+            obs.x + obs.width >= corridorMinX &&
+            obs.x <= corridorMaxX &&
+            obs.y + obs.height >= corridorMinY &&
+            obs.y <= corridorMaxY;
+        const edgePriority = inCorridor ? 1 : 2;
+        const lanePriority = inCorridor ? 2 : 3;
 
         xCandidates.push(
-            { value: left, priority: 1 },
-            { value: right, priority: 1 },
-            { value: left - LANE_SPACING, priority: 2 },
-            { value: right + LANE_SPACING, priority: 2 }
+            { value: left, priority: edgePriority },
+            { value: right, priority: edgePriority },
+            { value: left - LANE_SPACING, priority: lanePriority },
+            { value: right + LANE_SPACING, priority: lanePriority }
         );
         yCandidates.push(
-            { value: top, priority: 1 },
-            { value: bottom, priority: 1 },
-            { value: top - LANE_SPACING, priority: 2 },
-            { value: bottom + LANE_SPACING, priority: 2 }
+            { value: top, priority: edgePriority },
+            { value: bottom, priority: edgePriority },
+            { value: top - LANE_SPACING, priority: lanePriority },
+            { value: bottom + LANE_SPACING, priority: lanePriority }
         );
     }
 
@@ -1054,8 +1094,25 @@ function routeAutoOrthogonalAStar(
     const maxExpansions =
         mode === "fast" ? FAST_MAX_ASTAR_EXPANSIONS : FULL_MAX_ASTAR_EXPANSIONS;
 
-    const xs = buildAxisCoordinates(xCandidates, [sourceStub.x, targetStub.x], maxGridLines);
-    const ys = buildAxisCoordinates(yCandidates, [sourceStub.y, targetStub.y], maxGridLines);
+    const mustKeepX = [sourceStub.x, targetStub.x];
+    const mustKeepY = [sourceStub.y, targetStub.y];
+    if (obstacles.length > 0) {
+        let globalMinX = Number.POSITIVE_INFINITY;
+        let globalMaxX = Number.NEGATIVE_INFINITY;
+        let globalMinY = Number.POSITIVE_INFINITY;
+        let globalMaxY = Number.NEGATIVE_INFINITY;
+        for (const obs of obstacles) {
+            if (obs.x < globalMinX) globalMinX = obs.x;
+            if (obs.x + obs.width > globalMaxX) globalMaxX = obs.x + obs.width;
+            if (obs.y < globalMinY) globalMinY = obs.y;
+            if (obs.y + obs.height > globalMaxY) globalMaxY = obs.y + obs.height;
+        }
+        mustKeepX.push(globalMinX - OBSTACLE_MARGIN, globalMaxX + OBSTACLE_MARGIN);
+        mustKeepY.push(globalMinY - OBSTACLE_MARGIN, globalMaxY + OBSTACLE_MARGIN);
+    }
+
+    const xs = buildAxisCoordinates(xCandidates, mustKeepX, maxGridLines);
+    const ys = buildAxisCoordinates(yCandidates, mustKeepY, maxGridLines);
 
     const startIx = xs.findIndex((v) => Math.abs(v - sourceStub.x) < 0.5);
     const startIy = ys.findIndex((v) => Math.abs(v - sourceStub.y) < 0.5);
@@ -1070,11 +1127,25 @@ function routeAutoOrthogonalAStar(
                 targetStub,
                 input.sourceSide,
                 input.targetSide,
-                relevantObstacles
+                obstacles
             ),
             input.target,
         ]);
     }
+
+    const gridMinX = xs[0] - OBSTACLE_MARGIN;
+    const gridMaxX = xs[xs.length - 1] + OBSTACLE_MARGIN;
+    const gridMinY = ys[0] - OBSTACLE_MARGIN;
+    const gridMaxY = ys[ys.length - 1] + OBSTACLE_MARGIN;
+    const astarFlatObstacles = buildFlatObstacles(
+        obstacles.filter(
+            (obs) =>
+                obs.x + obs.width >= gridMinX &&
+                obs.x <= gridMaxX &&
+                obs.y + obs.height >= gridMinY &&
+                obs.y <= gridMaxY
+        )
+    );
 
     const nx = xs.length;
     const ny = ys.length;
@@ -1130,8 +1201,8 @@ function routeAutoOrthogonalAStar(
             (Math.abs(x1 - targetStub.x) <= 1 && Math.abs(y1 - targetStub.y) <= 1) ||
             (Math.abs(x2 - targetStub.x) <= 1 && Math.abs(y2 - targetStub.y) <= 1);
 
-        for (let i = 0; i < flatObstacles.length; i++) {
-            const obs = flatObstacles[i];
+        for (let i = 0; i < astarFlatObstacles.length; i++) {
+            const obs = astarFlatObstacles[i];
             if (segmentHitsFlatRect(x1, y1, x2, y2, obs.rx1, obs.rx2, obs.ry1, obs.ry2)) {
                 cost += OBSTACLE_FALLBACK_PENALTY;
                 continue;
@@ -1300,7 +1371,7 @@ function routeAutoOrthogonalAStar(
                 targetStub,
                 input.sourceSide,
                 input.targetSide,
-                relevantObstacles
+                obstacles
             ),
             input.target,
         ]);

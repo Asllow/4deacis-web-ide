@@ -20,6 +20,7 @@ import {
 import {
     Position,
     useNodesInitialized,
+    useStore,
     useStoreApi,
     type Edge,
     type Node,
@@ -230,6 +231,36 @@ export function WireRoutingProvider({ nodes, edges, children }: WireRoutingProvi
     const nodesInitialized = useNodesInitialized();
     const [store] = useState(() => new WireRouteStore());
 
+    const internalGeometrySig = useStore((s) => {
+        if (s.nodeLookup.size === 0) return "";
+        const parts: string[] = [];
+        for (const [id, internal] of s.nodeLookup) {
+            const mw = Math.round(internal.measured?.width ?? 0);
+            const mh = Math.round(internal.measured?.height ?? 0);
+            const hb = internal.internals.handleBounds;
+            if (!hb) {
+                parts.push(`${id}:${mw}x${mh}:none`);
+                continue;
+            }
+            const src =
+                hb.source
+                    ?.map(
+                        (h) =>
+                            `${h.id ?? ""}@${Math.round(h.x)},${Math.round(h.y)},${Math.round(h.width)}x${Math.round(h.height)}`
+                    )
+                    .join(",") ?? "";
+            const tgt =
+                hb.target
+                    ?.map(
+                        (h) =>
+                            `${h.id ?? ""}@${Math.round(h.x)},${Math.round(h.y)},${Math.round(h.width)}x${Math.round(h.height)}`
+                    )
+                    .join(",") ?? "";
+            parts.push(`${id}:${mw}x${mh}:S[${src}]T[${tgt}]`);
+        }
+        return parts.join("|");
+    });
+
     const draggingEdgeId = useSyncExternalStore(
         store.subscribeDragging,
         () => store.getDraggingEdgeId(),
@@ -266,7 +297,7 @@ export function WireRoutingProvider({ nodes, edges, children }: WireRoutingProvi
     const prevRunKeyRef = useRef<string>("");
 
     useLayoutEffect(() => {
-        const runKey = `${nodeSigs.key}##${edgeSigs.key}##${nodesInitialized ? 1 : 0}##${isInteractiveDrag ? 1 : 0}##${draggingEdgeId ?? ""}`;
+        const runKey = `${nodeSigs.key}##${edgeSigs.key}##${nodesInitialized ? 1 : 0}##${internalGeometrySig}##${isInteractiveDrag ? 1 : 0}##${draggingEdgeId ?? ""}`;
         if (prevRunKeyRef.current === runKey) {
             return;
         }
@@ -430,6 +461,7 @@ export function WireRoutingProvider({ nodes, edges, children }: WireRoutingProvi
         draggingEdgeId,
         edgeSigs,
         edges,
+        internalGeometrySig,
         isInteractiveDrag,
         nodeSigs,
         nodes,

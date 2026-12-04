@@ -6,9 +6,15 @@
 export {
     projectRepository,
     HttpProjectRepository,
+    PROJECT_TAB_CLIENT_ID,
     type IProjectPayload,
     type IProjectRepository,
 } from "./api/projectApi";
+export {
+    useProjectLiveSync,
+    type LiveSyncStatus,
+    type UseProjectLiveSyncOptions,
+} from "./model/useProjectLiveSync";
 export { deployMesh } from "./api/deployApi";
 export {
     generateDistributedMesh,
@@ -18,6 +24,7 @@ export {
 } from "./lib/meshCompiler";
 export {
     VARIABLE_PLACEHOLDER_REGEX,
+    RAW_PLACEHOLDER_REGEX,
     VALID_VARIABLE_NAME_REGEX,
     isVirtualCanvasNode,
     hasVariablePlaceholder,
@@ -26,6 +33,7 @@ export {
     findDuplicateVariableNames,
     resolveTemplateString,
     resolveConfigValue,
+    resolveTargetIpValue,
     resolveLuaScript,
     validateMeshVariablesForDeploy,
     type IMeshVariableItem,

@@ -1,0 +1,26 @@
+{
+  "name": "@4diac/mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Servidor MCP (Model Context Protocol) para modelagem e validação de malhas IEC 61499 no 4diac Web IDE.",
+  "bin": {
+    "4diac-mcp": "./bin/4diac-mcp.mjs"
+  },
+  "scripts": {
+    "start": "node ./bin/4diac-mcp.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@4diac/shared": "*",
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "luaparse": "^0.3.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@4diac/config": "*",
+    "@types/luaparse": "^0.2.13",
+    "@types/node": "^20",
+    "typescript": "^5"
+  }
+}

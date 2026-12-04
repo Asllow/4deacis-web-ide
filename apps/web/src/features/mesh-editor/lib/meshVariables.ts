@@ -17,8 +17,13 @@ import {
 /** Expressão regular para placeholders `${NOME}` (ex.: `${PLC_IP}`, `${TAG_NIVEL}`, `${motor.sp}`). */
 export const VARIABLE_PLACEHOLDER_REGEX = /\$\{([A-Za-z_][A-Za-z0-9_.-]*)\}/g;
 
+/** Expressão regular ampla para capturar qualquer `${...}` (incluindo nomes inválidos/vazios). */
+export const RAW_PLACEHOLDER_REGEX = /\$\{([^}]*)\}/g;
+
 /** Expressão regular para validação de identificadores de variáveis na tabela. */
 export const VALID_VARIABLE_NAME_REGEX = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+
+const MAX_TEMPLATE_DEPTH = 8;
 
 export interface IMeshVariableItem {
     name: string;
@@ -32,6 +37,9 @@ export interface ITemplateResolution {
     resolved: string;
     missing: string[];
     used: string[];
+    invalidPlaceholders: string[];
+    emptyVariables: string[];
+    cyclicVariables: string[];
 }
 
 export interface IConfigValueResolution {
@@ -39,6 +47,10 @@ export interface IConfigValueResolution {
     resolvedString?: string;
     missing: string[];
     used: string[];
+    invalidPlaceholders: string[];
+    emptyVariables: string[];
+    cyclicVariables: string[];
+    emptyValue?: boolean;
     invalidNumber?: string;
     invalidBoolean?: string;
 }
@@ -54,12 +66,12 @@ export function isVirtualCanvasNode(node: Pick<Node, "type">): boolean {
 }
 
 /**
- * Indica se um valor textual contém ao menos uma referência `${VAR}`.
+ * Indica se um valor textual contém ao menos uma referência `${...}` (válida ou malformada).
  */
 export function hasVariablePlaceholder(value: unknown): boolean {
     if (typeof value !== "string") return false;
-    VARIABLE_PLACEHOLDER_REGEX.lastIndex = 0;
-    return VARIABLE_PLACEHOLDER_REGEX.test(value);
+    RAW_PLACEHOLDER_REGEX.lastIndex = 0;
+    return RAW_PLACEHOLDER_REGEX.test(value);
 }
 
 /**
@@ -117,7 +129,8 @@ export function findDuplicateVariableNames(nodes: Node[]): Set<string> {
 }
 
 /**
- * Substitui todas as ocorrências de `${NOME}` em uma string utilizando o dicionário fornecido.
+ * Substitui todas as ocorrências de `${NOME}` em uma string utilizando o dicionário fornecido,
+ * suportando referências encadeadas e detectando placeholders inválidos, ciclos e variáveis vazias.
  */
 export function resolveTemplateString(
     raw: string,
@@ -125,26 +138,52 @@ export function resolveTemplateString(
 ): ITemplateResolution {
     const missingSet = new Set<string>();
     const usedSet = new Set<string>();
+    const invalidSet = new Set<string>();
+    const emptySet = new Set<string>();
+    const cyclicSet = new Set<string>();
 
-    const resolved = raw.replace(VARIABLE_PLACEHOLDER_REGEX, (fullMatch, varName: string) => {
-        if (variables.has(varName)) {
-            usedSet.add(varName);
-            return variables.get(varName)!;
-        }
-        missingSet.add(varName);
-        return fullMatch;
-    });
+    const resolveInner = (text: string, stack: Set<string>, depth: number): string => {
+        const regex = new RegExp(RAW_PLACEHOLDER_REGEX.source, "g");
+        return text.replace(regex, (fullMatch, innerName: string) => {
+            if (!VALID_VARIABLE_NAME_REGEX.test(innerName)) {
+                invalidSet.add(fullMatch);
+                return fullMatch;
+            }
+            if (stack.has(innerName) || depth >= MAX_TEMPLATE_DEPTH) {
+                cyclicSet.add(innerName);
+                return fullMatch;
+            }
+            if (!variables.has(innerName)) {
+                missingSet.add(innerName);
+                return fullMatch;
+            }
+            usedSet.add(innerName);
+            const rawVal = variables.get(innerName)!;
+            const nextStack = new Set(stack);
+            nextStack.add(innerName);
+            const resolvedVal = resolveInner(rawVal, nextStack, depth + 1);
+            if (resolvedVal.trim() === "") {
+                emptySet.add(innerName);
+            }
+            return resolvedVal;
+        });
+    };
+
+    const resolved = resolveInner(raw, new Set(), 0);
 
     return {
         resolved,
         missing: Array.from(missingSet),
         used: Array.from(usedSet),
+        invalidPlaceholders: Array.from(invalidSet),
+        emptyVariables: Array.from(emptySet),
+        cyclicVariables: Array.from(cyclicSet),
     };
 }
 
 /**
  * Resolve um parâmetro de `config` de Function Block aplicando substituição `${NOME}` e
- * conversão para `number` quando o schema declarar o campo como numérico.
+ * conversão para `number` ou `boolean` quando o schema declarar o campo.
  */
 export function resolveConfigValue(
     rawValue: unknown,
@@ -152,12 +191,39 @@ export function resolveConfigValue(
     variables: Map<string, string>
 ): IConfigValueResolution {
     if (typeof rawValue !== "string" || !hasVariablePlaceholder(rawValue)) {
-        return { value: rawValue, missing: [], used: [] };
+        return {
+            value: rawValue,
+            missing: [],
+            used: [],
+            invalidPlaceholders: [],
+            emptyVariables: [],
+            cyclicVariables: [],
+        };
     }
 
-    const { resolved, missing, used } = resolveTemplateString(rawValue, variables);
-    if (missing.length > 0) {
-        return { value: rawValue, resolvedString: resolved, missing, used };
+    const {
+        resolved,
+        missing,
+        used,
+        invalidPlaceholders,
+        emptyVariables,
+        cyclicVariables,
+    } = resolveTemplateString(rawValue, variables);
+
+    if (
+        invalidPlaceholders.length > 0 ||
+        missing.length > 0 ||
+        cyclicVariables.length > 0
+    ) {
+        return {
+            value: rawValue,
+            resolvedString: resolved,
+            missing,
+            used,
+            invalidPlaceholders,
+            emptyVariables,
+            cyclicVariables,
+        };
     }
 
     if (expectedType === "number") {
@@ -169,30 +235,114 @@ export function resolveConfigValue(
                 resolvedString: resolved,
                 missing: [],
                 used,
+                invalidPlaceholders: [],
+                emptyVariables,
+                cyclicVariables: [],
                 invalidNumber: resolved,
             };
         }
-        return { value: num, resolvedString: resolved, missing: [], used };
+        return {
+            value: num,
+            resolvedString: resolved,
+            missing: [],
+            used,
+            invalidPlaceholders: [],
+            emptyVariables,
+            cyclicVariables: [],
+        };
     }
 
     if (expectedType === "boolean") {
         const normalized = resolved.trim().toLowerCase();
         if (normalized === "true" || normalized === "1") {
-            return { value: true, resolvedString: resolved, missing: [], used };
+            return {
+                value: true,
+                resolvedString: resolved,
+                missing: [],
+                used,
+                invalidPlaceholders: [],
+                emptyVariables,
+                cyclicVariables: [],
+            };
         }
         if (normalized === "false" || normalized === "0") {
-            return { value: false, resolvedString: resolved, missing: [], used };
+            return {
+                value: false,
+                resolvedString: resolved,
+                missing: [],
+                used,
+                invalidPlaceholders: [],
+                emptyVariables,
+                cyclicVariables: [],
+            };
         }
         return {
             value: rawValue,
             resolvedString: resolved,
             missing: [],
             used,
+            invalidPlaceholders: [],
+            emptyVariables,
+            cyclicVariables: [],
             invalidBoolean: resolved,
         };
     }
 
-    return { value: resolved, resolvedString: resolved, missing: [], used };
+    const trimmed = resolved.trim();
+    if (trimmed === "") {
+        return {
+            value: rawValue,
+            resolvedString: resolved,
+            missing: [],
+            used,
+            invalidPlaceholders: [],
+            emptyVariables,
+            cyclicVariables: [],
+            emptyValue: true,
+        };
+    }
+
+    return {
+        value: trimmed,
+        resolvedString: trimmed,
+        missing: [],
+        used,
+        invalidPlaceholders: [],
+        emptyVariables: [],
+        cyclicVariables: [],
+    };
+}
+
+/**
+ * Resolve uma referência `${NOME}` no campo `targetIp` de um Function Block.
+ */
+export function resolveTargetIpValue(
+    rawTargetIp: unknown,
+    variables: Map<string, string>
+): IConfigValueResolution {
+    if (typeof rawTargetIp !== "string") {
+        return {
+            value: rawTargetIp,
+            missing: [],
+            used: [],
+            invalidPlaceholders: [],
+            emptyVariables: [],
+            cyclicVariables: [],
+        };
+    }
+    if (!hasVariablePlaceholder(rawTargetIp)) {
+        const trimmed = rawTargetIp.trim();
+        return {
+            value: trimmed,
+            resolvedString: trimmed,
+            missing: [],
+            used: [],
+            invalidPlaceholders: [],
+            emptyVariables: [],
+            cyclicVariables: [],
+        };
+    }
+    return resolveConfigValue(rawTargetIp, "string", variables);
 }
 
 /**
@@ -223,10 +373,40 @@ export function validateMeshVariablesForDeploy(nodes: Node[]): string[] {
         const schema = BLOCK_SCHEMA[blockType];
         const rawConfig = (data?.config || {}) as Record<string, unknown>;
 
+        if (hasVariablePlaceholder(data?.targetIp)) {
+            const ipRes = resolveTargetIpValue(data?.targetIp, variables);
+            if (ipRes.invalidPlaceholders.length > 0) {
+                errors.push(
+                    `Bloco "${label}" (targetIp): placeholder inválido (${ipRes.invalidPlaceholders.join(", ")}).`
+                );
+            } else if (ipRes.cyclicVariables.length > 0) {
+                errors.push(
+                    `Bloco "${label}" (targetIp): referência circular em variável (${ipRes.cyclicVariables.map((m) => `\${${m}}`).join(", ")}).`
+                );
+            } else if (ipRes.missing.length > 0) {
+                errors.push(
+                    `Bloco "${label}" (targetIp): variável não definida (${ipRes.missing.map((m) => `\${${m}}`).join(", ")}).`
+                );
+            } else if (ipRes.emptyValue) {
+                errors.push(
+                    `Bloco "${label}" (targetIp): variável resolvida está vazia.`
+                );
+            }
+        }
+
         for (const [key, value] of Object.entries(rawConfig)) {
             if (key === "script_b64" || key === "script") continue;
-            const res = resolveConfigValue(value, schema?.config?.[key], variables);
-            if (res.missing.length > 0) {
+            const expectedType = schema?.config?.[key];
+            const res = resolveConfigValue(value, expectedType, variables);
+            if (res.invalidPlaceholders.length > 0) {
+                errors.push(
+                    `Bloco "${label}" (${key}): placeholder inválido (${res.invalidPlaceholders.join(", ")}).`
+                );
+            } else if (res.cyclicVariables.length > 0) {
+                errors.push(
+                    `Bloco "${label}" (${key}): referência circular em variável (${res.cyclicVariables.map((m) => `\${${m}}`).join(", ")}).`
+                );
+            } else if (res.missing.length > 0) {
                 errors.push(
                     `Bloco "${label}" (${key}): variável não definida (${res.missing.map((m) => `\${${m}}`).join(", ")}).`
                 );
@@ -237,6 +417,19 @@ export function validateMeshVariablesForDeploy(nodes: Node[]): string[] {
             } else if (res.invalidBoolean !== undefined) {
                 errors.push(
                     `Bloco "${label}" (${key}): valor resolvido "${res.invalidBoolean}" não é um booleano válido (use true/false ou 1/0).`
+                );
+            } else if (
+                res.emptyValue ||
+                (expectedType !== "number" &&
+                    expectedType !== "boolean" &&
+                    res.emptyVariables.length > 0)
+            ) {
+                const varsInfo =
+                    res.emptyVariables.length > 0
+                        ? ` (${res.emptyVariables.map((m) => `\${${m}}`).join(", ")})`
+                        : "";
+                errors.push(
+                    `Bloco "${label}" (${key}): variável com valor vazio${varsInfo}.`
                 );
             }
         }
@@ -253,9 +446,21 @@ export function validateMeshVariablesForDeploy(nodes: Node[]): string[] {
                 }
             }
             const luaRes = resolveLuaScript(rawScript, variables);
-            if (luaRes.missing.length > 0) {
+            if (luaRes.invalidPlaceholders.length > 0) {
+                errors.push(
+                    `Bloco "${label}" (Script Lua): placeholder inválido (${luaRes.invalidPlaceholders.join(", ")}).`
+                );
+            } else if (luaRes.cyclicVariables.length > 0) {
+                errors.push(
+                    `Bloco "${label}" (Script Lua): referência circular em variável (${luaRes.cyclicVariables.map((m) => `\${${m}}`).join(", ")}).`
+                );
+            } else if (luaRes.missing.length > 0) {
                 errors.push(
                     `Bloco "${label}" (Script Lua): variável não definida (${luaRes.missing.map((m) => `\${${m}}`).join(", ")}).`
+                );
+            } else if (luaRes.emptyVariables.length > 0) {
+                errors.push(
+                    `Bloco "${label}" (Script Lua): variável com valor vazio (${luaRes.emptyVariables.map((m) => `\${${m}}`).join(", ")}).`
                 );
             }
         }

@@ -112,7 +112,18 @@ function SmartWireEdgeInner({
     );
 
     const route: WireRouteResult = useMemo(() => {
-        if (contextRoute) return contextRoute;
+        if (contextRoute && contextRoute.points.length >= 2) {
+            const first = contextRoute.points[0];
+            const last = contextRoute.points[contextRoute.points.length - 1];
+            const endpointsMatch =
+                Math.abs(first.x - sourceX) <= 3 &&
+                Math.abs(first.y - sourceY) <= 3 &&
+                Math.abs(last.x - targetX) <= 3 &&
+                Math.abs(last.y - targetY) <= 3;
+            if (endpointsMatch) {
+                return contextRoute;
+            }
+        }
         const map = computeAllWireRoutes(
             [
                 {

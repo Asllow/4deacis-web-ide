@@ -12,3 +12,4 @@ export * from "./schemas/project.schema";
 export * from "./schemas/device.schema";
 export * from "./schemas/telemetry.schema";
 export * from "./schemas/dashboard.schema";
+export * from "./schemas/save.schema";

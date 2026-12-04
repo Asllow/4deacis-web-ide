@@ -11,12 +11,13 @@ import {
     useCallback,
     useRef,
     useSyncExternalStore,
+    type ChangeEvent,
     type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import { Home, LayoutGrid, Save, LogOut } from "lucide-react";
+import { Home, LayoutGrid, Save, LogOut, Download, Upload } from "lucide-react";
 import type { ITelemetryChannel, IWidgetConfig, WidgetType } from "@4diac/shared";
-import { ThemeToggle } from "@/shared";
+import { ThemeToggle, exportDashboardSaveFile, parseDashboardSaveFile } from "@/shared";
 import { useAuthStore } from "@/entities/session";
 import { useNotificationStore } from "@/entities/notification";
 import { dashboardRepository } from "../api/dashboardApi";
@@ -59,6 +60,7 @@ export function DashboardCanvas({
     const [isLoaded, setIsLoaded] = useState(false);
 
     const gridContainerRef = useRef<HTMLDivElement | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
     const [containerWidth, setContainerWidth] = useState(960);
     const [interaction, setInteraction] = useState<IInteractionState | null>(null);
 
@@ -71,6 +73,7 @@ export function DashboardCanvas({
     const user = useAuthStore((state) => state.user);
     const logout = useAuthStore((state) => state.logout);
     const notify = useNotificationStore((state) => state.notify);
+    const askConfirm = useNotificationStore((state) => state.askConfirm);
     const router = useRouter();
 
     useEffect(() => {
@@ -392,6 +395,53 @@ export function DashboardCanvas({
         }
     }, [user, dashboardId, dashboardName, widgets, notify]);
 
+    const handleExportJson = () => {
+        try {
+            const filename = exportDashboardSaveFile({
+                name: dashboardName.trim() || "Painel_Sem_Titulo",
+                widgets,
+            });
+            notify("Save Baixado", `Arquivo "${filename}" exportado.`, "success");
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : "Erro ao exportar save do painel.";
+            notify("Falha na Exportação", msg, "error");
+        }
+    };
+
+    const handleImportJsonFile = async (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+
+        try {
+            const imported = await parseDashboardSaveFile(file);
+            const normalized = imported.widgets.map((w, i) => normalizeWidgetLayout(w, i));
+            const applyImport = () => {
+                setDashboardName(imported.name);
+                setWidgets(normalized);
+                notify(
+                    "Save Carregado",
+                    `Painel "${imported.name}" carregado na grade. Clique em Salvar Painel para gravar no banco.`,
+                    "success"
+                );
+            };
+
+            if (widgets.length > 0) {
+                askConfirm({
+                    title: "Substituir Painel Atual",
+                    message: `Carregar o save "${imported.name}" substituirá os instrumentos atuais do painel. Deseja continuar?`,
+                    confirmLabel: "Substituir",
+                    onConfirm: applyImport,
+                });
+            } else {
+                applyImport();
+            }
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : "Erro ao importar save do painel.";
+            notify("Falha na Importação", msg, "error");
+        }
+    };
+
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
@@ -458,6 +508,37 @@ export function DashboardCanvas({
 
                 <div className="flex items-center gap-2.5">
                     <ThemeToggle />
+
+                    <div className="flex items-center gap-1.5 border-x border-neutral-200 dark:border-neutral-800 px-2.5">
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept=".json,application/json"
+                            onChange={handleImportJsonFile}
+                            className="hidden"
+                            aria-label="Importar save de painel em JSON"
+                        />
+                        <button
+                            type="button"
+                            onClick={handleExportJson}
+                            title="Baixar save do painel (JSON)"
+                            aria-label="Baixar save do painel em JSON"
+                            className="flex items-center gap-1.5 bg-[#f8f9fa] hover:bg-neutral-200/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors duration-150 whitespace-nowrap"
+                        >
+                            <Download size={13} />
+                            <span className="hidden xl:inline">Exportar</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            title="Importar save de painel (JSON)"
+                            aria-label="Importar save de painel em JSON"
+                            className="flex items-center gap-1.5 bg-[#f8f9fa] hover:bg-neutral-200/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors duration-150 whitespace-nowrap"
+                        >
+                            <Upload size={13} />
+                            <span className="hidden xl:inline">Importar</span>
+                        </button>
+                    </div>
 
                     <button
                         type="button"

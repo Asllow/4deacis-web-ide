@@ -19,7 +19,8 @@ import {
 import { useNotificationStore } from "@/entities/notification";
 import luaparse from "luaparse";
 import {
-    VARIABLE_PLACEHOLDER_REGEX,
+    RAW_PLACEHOLDER_REGEX,
+    VALID_VARIABLE_NAME_REGEX,
     extractMeshVariableEntries,
     extractMeshVariables,
     resolveLuaScript,
@@ -58,6 +59,7 @@ export function LuaEditorModal({ nodeId, onClose }: LuaEditorModalProps) {
     const uniqueVariables = useMemo(() => {
         const seen = new Map<string, string>();
         for (const entry of extractMeshVariableEntries(nodes)) {
+            if (!VALID_VARIABLE_NAME_REGEX.test(entry.name)) continue;
             seen.set(entry.name, entry.value);
         }
         return Array.from(seen.entries()).map(([name, value]) => ({ name, value }));
@@ -84,16 +86,33 @@ export function LuaEditorModal({ nodeId, onClose }: LuaEditorModalProps) {
             const markers: IMonacoMarker[] = [];
             const luaRes = resolveLuaScript(currentCode, variables);
 
-            if (luaRes.missing.length > 0) {
+            if (
+                luaRes.invalidPlaceholders.length > 0 ||
+                luaRes.missing.length > 0 ||
+                luaRes.cyclicVariables.length > 0 ||
+                luaRes.emptyVariables.length > 0
+            ) {
                 const lines = currentCode.split("\n");
+                const cyclicSet = new Set(luaRes.cyclicVariables);
+                const emptySet = new Set(luaRes.emptyVariables);
                 lines.forEach((lineText, idx) => {
-                    VARIABLE_PLACEHOLDER_REGEX.lastIndex = 0;
+                    const lineRegex = new RegExp(RAW_PLACEHOLDER_REGEX.source, "g");
                     let match: RegExpExecArray | null;
-                    while ((match = VARIABLE_PLACEHOLDER_REGEX.exec(lineText)) !== null) {
+                    while ((match = lineRegex.exec(lineText)) !== null) {
                         const varName = match[1];
-                        if (!variables.has(varName)) {
+                        let warningMessage: string | null = null;
+                        if (!VALID_VARIABLE_NAME_REGEX.test(varName)) {
+                            warningMessage = `Placeholder inválido: \${${varName}}`;
+                        } else if (cyclicSet.has(varName)) {
+                            warningMessage = `Referência circular na variável: \${${varName}}`;
+                        } else if (!variables.has(varName)) {
+                            warningMessage = `Variável não definida na tabela: \${${varName}}`;
+                        } else if (emptySet.has(varName)) {
+                            warningMessage = `Variável com valor vazio: \${${varName}}`;
+                        }
+                        if (warningMessage) {
                             markers.push({
-                                message: `Variável não definida na tabela: \${${varName}}`,
+                                message: warningMessage,
                                 severity: monacoInstance.MarkerSeverity.Warning,
                                 startLineNumber: idx + 1,
                                 startColumn: match.index + 1,
@@ -105,7 +124,10 @@ export function LuaEditorModal({ nodeId, onClose }: LuaEditorModalProps) {
                 });
             }
 
-            const syntaxInput = luaRes.resolved.replace(VARIABLE_PLACEHOLDER_REGEX, "0");
+            const syntaxInput = luaRes.resolved.replace(
+                new RegExp(RAW_PLACEHOLDER_REGEX.source, "g"),
+                "0"
+            );
 
             try {
                 luaparse.parse(syntaxInput);

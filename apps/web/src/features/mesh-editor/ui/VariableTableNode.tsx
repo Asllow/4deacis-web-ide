@@ -57,7 +57,7 @@ export function VariableTableNode({ id, data, selected }: NodeProps) {
 
     const handleCopyPlaceholder = (rowId: string, name: string) => {
         const trimmed = name.trim();
-        if (!trimmed) return;
+        if (!trimmed || !VALID_VARIABLE_NAME_REGEX.test(trimmed)) return;
         navigator.clipboard?.writeText(`\${${trimmed}}`).catch(() => {});
         setCopiedId(rowId);
         setTimeout(() => {
@@ -207,6 +207,14 @@ export function VariableTableNode({ id, data, selected }: NodeProps) {
                                                         value: e.target.value,
                                                     })
                                                 }
+                                                onBlur={(e) => {
+                                                    const trimmedVal = e.target.value.trim();
+                                                    if (trimmedVal !== e.target.value) {
+                                                        handleUpdateRow(entry.id, {
+                                                            value: trimmedVal,
+                                                        });
+                                                    }
+                                                }}
                                                 className="nodrag nopan nowheel w-full px-2 py-1 rounded border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] dark:bg-neutral-950 font-mono text-[11px] text-neutral-900 dark:text-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600"
                                             />
                                         </td>
@@ -214,14 +222,16 @@ export function VariableTableNode({ id, data, selected }: NodeProps) {
                                             <div className="flex items-center justify-end gap-1">
                                                 <button
                                                     type="button"
-                                                    disabled={!trimmedName}
+                                                    disabled={!trimmedName || isInvalidName}
                                                     onClick={() =>
                                                         handleCopyPlaceholder(entry.id, entry.name)
                                                     }
                                                     title={
-                                                        trimmedName
-                                                            ? `Copiar \${${trimmedName}}`
-                                                            : "Preencha o nome"
+                                                        !trimmedName
+                                                            ? "Preencha o nome"
+                                                            : isInvalidName
+                                                              ? "Nome inválido para placeholder"
+                                                              : `Copiar \${${trimmedName}}`
                                                     }
                                                     className="nodrag p-1 rounded text-neutral-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-35 transition-colors cursor-pointer"
                                                 >

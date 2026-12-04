@@ -13,9 +13,10 @@
     "dev:fast": "node scripts/dev-monorepo.mjs",
     "dev:web": "npm --workspace=@4diac/web run dev",
     "dev:api": "npm --workspace=@4diac/api run dev",
+    "mcp": "npm --workspace=@4diac/mcp run start",
     "build": "npm --workspace=@4diac/web run build",
     "start": "npm --workspace=@4diac/web run start",
-    "typecheck": "tsc -p packages/shared/tsconfig.json --noEmit && tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
+    "typecheck": "tsc -p packages/shared/tsconfig.json --noEmit && tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit && tsc -p apps/mcp/tsconfig.json --noEmit",
     "lint": "npm --workspace=@4diac/web run lint",
     "db:up": "docker compose up -d",
     "db:stop": "docker compose stop"

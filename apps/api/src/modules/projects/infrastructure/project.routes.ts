@@ -18,6 +18,9 @@ export async function handleProjectRoutes(
     method: string,
     request: Request
 ): Promise<Response | null> {
+    if (pathname === "/api/projects/events" && method === "GET") {
+        return projectController.handleEventsStream(request);
+    }
     if (pathname === "/api/projects") {
         if (method === "GET") return projectController.handleGet(request);
         if (method === "POST") return projectController.handlePost(request);

@@ -65,11 +65,19 @@ export function startApiServer(port: number = PORT): http.Server {
                 headers.set("x-real-ip", req.socket.remoteAddress);
             }
 
+            const abortController = new AbortController();
+            res.on("close", () => {
+                if (!res.writableEnded) {
+                    abortController.abort();
+                }
+            });
+
             const hasBody = method !== "GET" && method !== "HEAD" && bodyBuffer.length > 0;
             const fetchRequest = new Request(url, {
                 method,
                 headers,
                 body: hasBody ? bodyBuffer : undefined,
+                signal: abortController.signal,
             });
 
             const fetchResponse = await handleApiRequest(fetchRequest);
@@ -88,6 +96,34 @@ export function startApiServer(port: number = PORT): http.Server {
                 if (singleCookie) {
                     res.setHeader("Set-Cookie", singleCookie);
                 }
+            }
+
+            const contentType = fetchResponse.headers.get("content-type") || "";
+            if (contentType.includes("text/event-stream") && fetchResponse.body) {
+                res.flushHeaders();
+                const reader = fetchResponse.body.getReader();
+                const onClose = () => {
+                    reader.cancel().catch(() => {});
+                };
+                res.on("close", onClose);
+
+                try {
+                    while (!res.destroyed && !abortController.signal.aborted) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        if (value && value.length > 0) {
+                            res.write(value);
+                        }
+                    }
+                } catch {
+                    // Stream encerrado ou abortado pelo cliente
+                } finally {
+                    res.off("close", onClose);
+                    if (!res.writableEnded) {
+                        res.end();
+                    }
+                }
+                return;
             }
 
             const responseText = await fetchResponse.text();

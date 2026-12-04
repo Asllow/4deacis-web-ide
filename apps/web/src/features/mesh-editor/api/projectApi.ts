@@ -7,6 +7,15 @@ import type { Node, Edge } from "@xyflow/react";
 import { httpRequest } from "@/shared";
 
 /**
+ * Identificador único da aba atual do navegador para evitar eco ao receber eventos SSE
+ * originados pelo próprio clique em "Salvar" nesta aba.
+ */
+export const PROJECT_TAB_CLIENT_ID: string =
+    typeof globalThis.crypto?.randomUUID === "function"
+        ? `tab-${globalThis.crypto.randomUUID()}`
+        : `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+/**
  * Payload de projeto utilizado no frontend (com tipagem estrita `Node` e `Edge` do `@xyflow/react`).
  */
 export interface IProjectPayload {
@@ -37,6 +46,9 @@ export class HttpProjectRepository implements IProjectRepository {
     public async saveProject(payload: IProjectPayload): Promise<void> {
         await httpRequest<{ status: string }>("/api/projects", {
             method: "POST",
+            headers: {
+                "X-4diac-Client-Id": PROJECT_TAB_CLIENT_ID,
+            },
             json: payload,
         });
     }
@@ -64,6 +76,9 @@ export class HttpProjectRepository implements IProjectRepository {
     public async deleteProject(id: string): Promise<void> {
         await httpRequest<{ status: string }>(`/api/projects?id=${encodeURIComponent(id)}`, {
             method: "DELETE",
+            headers: {
+                "X-4diac-Client-Id": PROJECT_TAB_CLIENT_ID,
+            },
         });
     }
 }

@@ -18,10 +18,43 @@ import {
 } from "@4diac/shared";
 import {
     extractMeshVariables,
+    hasVariablePlaceholder,
     isVirtualCanvasNode,
     resolveConfigValue,
     resolveLuaScript,
+    resolveTargetIpValue,
 } from "./meshVariables";
+
+function getResolvedTargetIp(node: Node, variables: Map<string, string>): string {
+    const rawIp = node.data?.targetIp;
+    if (rawIp === null || rawIp === undefined || String(rawIp).trim() === "") {
+        return "UNMAPPED";
+    }
+    const blockLabel = (node.data?.label as string) || node.id;
+    if (hasVariablePlaceholder(rawIp)) {
+        const resolved = resolveTargetIpValue(rawIp, variables);
+        if (resolved.invalidPlaceholders.length > 0) {
+            throw new Error(
+                `Bloco "${blockLabel}" (targetIp): placeholder inválido (${resolved.invalidPlaceholders.join(", ")}).`
+            );
+        }
+        if (resolved.cyclicVariables.length > 0) {
+            throw new Error(
+                `Bloco "${blockLabel}" (targetIp): referência circular em variável (${resolved.cyclicVariables.map((m) => `\${${m}}`).join(", ")}).`
+            );
+        }
+        if (resolved.missing.length > 0) {
+            throw new Error(
+                `Bloco "${blockLabel}" (targetIp): variável não definida (${resolved.missing.map((m) => `\${${m}}`).join(", ")}).`
+            );
+        }
+        if (resolved.emptyValue) {
+            throw new Error(`Bloco "${blockLabel}" (targetIp): variável resolvida está vazia.`);
+        }
+        return String(resolved.value).trim() || "UNMAPPED";
+    }
+    return String(rawIp).trim() || "UNMAPPED";
+}
 
 /**
  * Compila o grafo visual React Flow em uma lista de payloads de deploy particionados por controlador,
@@ -44,7 +77,7 @@ export function generateDistributedMesh(
     nodes.forEach((node) => {
         if (isVirtualCanvasNode(node)) return;
 
-        const targetIp = (node.data?.targetIp as string) || "UNMAPPED";
+        const targetIp = getResolvedTargetIp(node, variables);
 
         if (!deployments.has(targetIp)) {
             deployments.set(targetIp, {
@@ -65,7 +98,18 @@ export function generateDistributedMesh(
         for (const [key, value] of Object.entries(rawConfig)) {
             if (key === "script_b64" || key === "script") continue;
             if (value !== null && value !== undefined && value !== "") {
-                const resolved = resolveConfigValue(value, schema?.config?.[key], variables);
+                const expectedType = schema?.config?.[key];
+                const resolved = resolveConfigValue(value, expectedType, variables);
+                if (resolved.invalidPlaceholders.length > 0) {
+                    throw new Error(
+                        `Bloco "${blockLabel}" (${key}): placeholder inválido (${resolved.invalidPlaceholders.join(", ")}).`
+                    );
+                }
+                if (resolved.cyclicVariables.length > 0) {
+                    throw new Error(
+                        `Bloco "${blockLabel}" (${key}): referência circular em variável (${resolved.cyclicVariables.map((m) => `\${${m}}`).join(", ")}).`
+                    );
+                }
                 if (resolved.missing.length > 0) {
                     throw new Error(
                         `Bloco "${blockLabel}" (${key}): variável não definida (${resolved.missing.map((m) => `\${${m}}`).join(", ")}).`
@@ -79,6 +123,16 @@ export function generateDistributedMesh(
                 if (resolved.invalidBoolean !== undefined) {
                     throw new Error(
                         `Bloco "${blockLabel}" (${key}): valor resolvido "${resolved.invalidBoolean}" não é booleano (use true/false ou 1/0).`
+                    );
+                }
+                if (
+                    resolved.emptyValue ||
+                    (expectedType !== "number" &&
+                        expectedType !== "boolean" &&
+                        resolved.emptyVariables.length > 0)
+                ) {
+                    throw new Error(
+                        `Bloco "${blockLabel}" (${key}): variável com valor vazio.`
                     );
                 }
                 if (
@@ -100,9 +154,24 @@ export function generateDistributedMesh(
             }
 
             const luaResolved = resolveLuaScript(rawScript, variables);
+            if (luaResolved.invalidPlaceholders.length > 0) {
+                throw new Error(
+                    `Bloco "${blockLabel}" (Script Lua): placeholder inválido (${luaResolved.invalidPlaceholders.join(", ")}).`
+                );
+            }
+            if (luaResolved.cyclicVariables.length > 0) {
+                throw new Error(
+                    `Bloco "${blockLabel}" (Script Lua): referência circular em variável (${luaResolved.cyclicVariables.map((m) => `\${${m}}`).join(", ")}).`
+                );
+            }
             if (luaResolved.missing.length > 0) {
                 throw new Error(
                     `Bloco "${blockLabel}" (Script Lua): variável não definida (${luaResolved.missing.map((m) => `\${${m}}`).join(", ")}).`
+                );
+            }
+            if (luaResolved.emptyVariables.length > 0) {
+                throw new Error(
+                    `Bloco "${blockLabel}" (Script Lua): variável com valor vazio (${luaResolved.emptyVariables.map((m) => `\${${m}}`).join(", ")}).`
                 );
             }
             cleanConfig.script_b64 = encodeUtf8Base64(luaResolved.resolved);
@@ -139,8 +208,8 @@ export function generateDistributedMesh(
         if (!srcNode || !dstNode) return;
         if (isVirtualCanvasNode(srcNode) || isVirtualCanvasNode(dstNode)) return;
 
-        const srcIp = (srcNode.data?.targetIp as string) || "UNMAPPED";
-        const dstIp = (dstNode.data?.targetIp as string) || "UNMAPPED";
+        const srcIp = getResolvedTargetIp(srcNode, variables);
+        const dstIp = getResolvedTargetIp(dstNode, variables);
 
         if (srcIp === "UNMAPPED" || dstIp === "UNMAPPED") return;
 

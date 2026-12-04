@@ -5,8 +5,16 @@
  * @description Visão principal do Hub de Engenharia e Supervisão (listagem e criação de Malhas IEC 61499 e Painéis SCADA).
  */
 
-import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
+import {
+    useState,
+    useEffect,
+    useCallback,
+    useRef,
+    useSyncExternalStore,
+    type ChangeEvent,
+} from "react";
 import { useRouter } from "next/navigation";
+import type { Node, Edge } from "@xyflow/react";
 import {
     Cpu,
     LayoutGrid,
@@ -16,12 +24,24 @@ import {
     Clock,
     LogOut,
     Layers,
+    Download,
+    Upload,
 } from "lucide-react";
-import { ThemeToggle } from "@/shared";
+import {
+    ThemeToggle,
+    exportMeshSaveFile,
+    exportDashboardSaveFile,
+    parseMeshSaveFile,
+    parseDashboardSaveFile,
+} from "@/shared";
 import { useAuthStore } from "@/entities/session";
 import { useNotificationStore } from "@/entities/notification";
 import { isVirtualCanvasNode, projectRepository, type IProjectPayload } from "@/features/mesh-editor";
-import { dashboardRepository, type IDashboardPayload } from "@/features/scada-dashboard";
+import {
+    dashboardRepository,
+    normalizeWidgetLayout,
+    type IDashboardPayload,
+} from "@/features/scada-dashboard";
 
 const emptySubscribe = () => () => {};
 
@@ -35,6 +55,11 @@ export function HubWorkspaceView() {
     const [newDashboardName, setNewDashboardName] = useState("");
     const [loadingData, setLoadingData] = useState(true);
     const [navigatingLabel, setNavigatingLabel] = useState<string | null>(null);
+    const [isImportingMesh, setIsImportingMesh] = useState(false);
+    const [isImportingDashboard, setIsImportingDashboard] = useState(false);
+
+    const meshFileInputRef = useRef<HTMLInputElement | null>(null);
+    const dashboardFileInputRef = useRef<HTMLInputElement | null>(null);
 
     const isMounted = useSyncExternalStore(
         emptySubscribe,
@@ -143,6 +168,96 @@ export function HubWorkspaceView() {
         });
     };
 
+    const handleExportMesh = (proj: IProjectPayload) => {
+        try {
+            const filename = exportMeshSaveFile({
+                name: proj.name,
+                flowData: proj.flowData,
+            });
+            notify("Save Baixado", `Arquivo "${filename}" exportado.`, "success");
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : "Erro ao exportar save da malha.";
+            notify("Falha na Exportação", msg, "error");
+        }
+    };
+
+    const handleImportMeshFile = async (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file || !user) return;
+
+        setIsImportingMesh(true);
+        try {
+            const imported = await parseMeshSaveFile(file);
+            const newProject: IProjectPayload = {
+                id: `mesh_${user}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                userId: user,
+                name: imported.name,
+                flowData: {
+                    nodes: imported.flowData.nodes as Node[],
+                    edges: imported.flowData.edges as Edge[],
+                },
+                updatedAt: new Date().toISOString(),
+            };
+            await projectRepository.saveProject(newProject);
+            setProjects((prev) => [newProject, ...prev]);
+            notify(
+                "Malha Importada",
+                `Projeto "${newProject.name}" importado com sucesso.`,
+                "success"
+            );
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : "Erro ao importar save da malha.";
+            notify("Falha na Importação", msg, "error");
+        } finally {
+            setIsImportingMesh(false);
+        }
+    };
+
+    const handleExportDashboard = (dash: IDashboardPayload) => {
+        try {
+            const filename = exportDashboardSaveFile({
+                name: dash.name,
+                widgets: dash.widgets || [],
+            });
+            notify("Save Baixado", `Arquivo "${filename}" exportado.`, "success");
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : "Erro ao exportar save do painel.";
+            notify("Falha na Exportação", msg, "error");
+        }
+    };
+
+    const handleImportDashboardFile = async (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file || !user) return;
+
+        setIsImportingDashboard(true);
+        try {
+            const imported = await parseDashboardSaveFile(file);
+            const normalizedWidgets = imported.widgets.map((w, i) => normalizeWidgetLayout(w, i));
+            const newDashboard: IDashboardPayload = {
+                id: `dash_${user}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                userId: user,
+                name: imported.name,
+                widgets: normalizedWidgets,
+                updatedAt: new Date().toISOString(),
+            };
+            await dashboardRepository.saveDashboard(newDashboard);
+            setDashboards((prev) => [newDashboard, ...prev]);
+            notify(
+                "Painel Importado",
+                `Painel "${newDashboard.name}" importado com sucesso.`,
+                "success"
+            );
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : "Erro ao importar save do painel.";
+            notify("Falha na Importação", msg, "error");
+        } finally {
+            setIsImportingDashboard(false);
+        }
+    };
+
     if (!isMounted || !user) return null;
 
     if (navigatingLabel) {
@@ -216,6 +331,24 @@ export function HubWorkspaceView() {
                                     placeholder="Identificador da nova malha (ex: Controle_Bomba_01)..."
                                     className="flex-1 px-3.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-500 transition-colors"
                                 />
+                                <input
+                                    ref={meshFileInputRef}
+                                    type="file"
+                                    accept=".json,application/json"
+                                    onChange={handleImportMeshFile}
+                                    className="hidden"
+                                    aria-label="Importar malha em JSON"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => meshFileInputRef.current?.click()}
+                                    disabled={isImportingMesh}
+                                    title="Importar malha a partir de arquivo JSON"
+                                    className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] hover:bg-neutral-200/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-semibold text-xs transition-colors duration-150 shrink-0 disabled:opacity-50"
+                                >
+                                    <Upload size={14} />
+                                    {isImportingMesh ? "Importando..." : "Importar"}
+                                </button>
                                 <button
                                     type="button"
                                     onClick={handleCreateMesh}
@@ -308,6 +441,19 @@ export function HubWorkspaceView() {
                                                             type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
+                                                                handleExportMesh(proj);
+                                                            }}
+                                                            className="p-1.5 rounded-lg border border-transparent hover:border-neutral-200 dark:hover:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
+                                                            title="Baixar save (JSON)"
+                                                            aria-label={`Baixar save JSON da malha ${proj.name}`}
+                                                        >
+                                                            <Download size={14} />
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
                                                                 handleDeleteMesh(
                                                                     proj.id,
                                                                     proj.name
@@ -384,6 +530,24 @@ export function HubWorkspaceView() {
                                     placeholder="Identificador do novo painel (ex: Supervisao_Caldeira)..."
                                     className="flex-1 px-3.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-500 transition-colors"
                                 />
+                                <input
+                                    ref={dashboardFileInputRef}
+                                    type="file"
+                                    accept=".json,application/json"
+                                    onChange={handleImportDashboardFile}
+                                    className="hidden"
+                                    aria-label="Importar painel em JSON"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => dashboardFileInputRef.current?.click()}
+                                    disabled={isImportingDashboard}
+                                    title="Importar painel a partir de arquivo JSON"
+                                    className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#f8f9fa] hover:bg-neutral-200/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-semibold text-xs transition-colors duration-150 shrink-0 disabled:opacity-50"
+                                >
+                                    <Upload size={14} />
+                                    {isImportingDashboard ? "Importando..." : "Importar"}
+                                </button>
                                 <button
                                     type="button"
                                     onClick={handleCreateDashboard}
@@ -462,6 +626,19 @@ export function HubWorkspaceView() {
                                                                 ? "• Ativo"
                                                                 : "• Vazio"}
                                                         </span>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleExportDashboard(dash);
+                                                            }}
+                                                            className="p-1.5 rounded-lg border border-transparent hover:border-neutral-200 dark:hover:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
+                                                            title="Baixar save (JSON)"
+                                                            aria-label={`Baixar save JSON do painel ${dash.name}`}
+                                                        >
+                                                            <Download size={14} />
+                                                        </button>
 
                                                         <button
                                                             type="button"

@@ -10,6 +10,7 @@ import { Code2, Cpu, Unlink } from "lucide-react";
 import { BLOCK_SCHEMA, getSmartDefault, type IFunctionBlockData } from "@4diac/shared";
 import { useId, useMemo, type ChangeEvent } from "react";
 import {
+    VALID_VARIABLE_NAME_REGEX,
     extractMeshVariableEntries,
     extractMeshVariables,
     hasVariablePlaceholder,
@@ -40,6 +41,7 @@ export function PropertiesPanel({
     const uniqueVars = useMemo(() => {
         const seen = new Map<string, string>();
         for (const entry of extractMeshVariableEntries(nodes)) {
+            if (!VALID_VARIABLE_NAME_REGEX.test(entry.name)) continue;
             seen.set(entry.name, entry.value);
         }
         return Array.from(seen.entries()).map(([name, value]) => ({ name, value }));
@@ -581,20 +583,29 @@ export function PropertiesPanel({
                                     role="status"
                                     aria-live="polite"
                                     className={`text-[11px] font-mono leading-snug px-2 py-1 rounded border ${
+                                        varResolution.invalidPlaceholders.length > 0 ||
+                                        varResolution.cyclicVariables.length > 0 ||
                                         varResolution.missing.length > 0 ||
+                                        varResolution.emptyValue ||
                                         varResolution.invalidNumber !== undefined ||
                                         varResolution.invalidBoolean !== undefined
                                             ? "bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300"
                                             : "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
                                     }`}
                                 >
-                                    {varResolution.missing.length > 0
-                                        ? `Não definida: ${varResolution.missing.map((m) => `\${${m}}`).join(", ")}`
-                                        : varResolution.invalidNumber !== undefined
-                                          ? `Valor "${varResolution.invalidNumber}" não é numérico`
-                                          : varResolution.invalidBoolean !== undefined
-                                            ? `Valor "${varResolution.invalidBoolean}" não é booleano (use true/false ou 1/0)`
-                                            : `→ ${String(varResolution.value)}`}
+                                    {varResolution.invalidPlaceholders.length > 0
+                                        ? `Placeholder inválido: ${varResolution.invalidPlaceholders.join(", ")}`
+                                        : varResolution.cyclicVariables.length > 0
+                                          ? `Referência circular: ${varResolution.cyclicVariables.map((m) => `\${${m}}`).join(", ")}`
+                                          : varResolution.missing.length > 0
+                                            ? `Não definida: ${varResolution.missing.map((m) => `\${${m}}`).join(", ")}`
+                                            : varResolution.invalidNumber !== undefined
+                                              ? `Valor "${varResolution.invalidNumber}" não é numérico`
+                                              : varResolution.invalidBoolean !== undefined
+                                                ? `Valor "${varResolution.invalidBoolean}" não é booleano (use true/false ou 1/0)`
+                                                : varResolution.emptyValue
+                                                  ? "Variável com valor vazio"
+                                                  : `→ ${String(varResolution.value)}`}
                                 </p>
                             )}
                             {description && (
